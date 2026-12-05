@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0e0e0e">
+  <title>Booking Dashboard — SHELLY BRAIDS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@400;500;600;700&family=Allura&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="admin-page">
+  <header class="admin-header">
+    <div class="container admin-header-inner">
+      <a class="brand" href="index.html" aria-label="Shelly Braids home">
+        <span class="brand-mark">S<span>&amp;</span>B</span>
+        <span class="brand-name">SHELLY BRAIDS<small>BOOKING DASHBOARD</small></span>
+      </a>
+      <nav class="admin-header-links" aria-label="Dashboard links">
+        <a href="index.html">Main site</a>
+        <a href="https://wa.me/905376387269" target="_blank" rel="noopener">Questions? Chat on WhatsApp ↗</a>
+      </nav>
+    </div>
+  </header>
+  <main class="admin-container">
+    <p class="eyebrow"><span></span> Private owner area</p>
+    <h1 class="admin-title">Appointment <em>bookings</em></h1>
+    <p class="admin-intro">Review booking requests, update their status, and contact clients when you need more details.</p>
+
+    <section class="admin-panel admin-login" id="admin-login" aria-labelledby="login-title">
+      <h2 id="login-title">Owner access</h2>
+      <p>Enter your admin PIN to view private booking details. The PIN is checked by the server and is never stored in this page.</p>
+      <button class="admin-button" id="unlock-dashboard" type="button">Enter admin PIN</button>
+      <p class="admin-status" id="login-status" aria-live="polite">Dashboard locked.</p>
+    </section>
+
+    <section class="admin-panel" id="admin-panel" hidden aria-labelledby="bookings-title">
+      <div class="admin-booking-head">
+        <div><h2 id="bookings-title">Bookings</h2><p class="admin-intro" id="booking-count"></p></div>
+        <button class="admin-button admin-refresh" id="refresh-bookings" type="button">Refresh</button>
+      </div>
+      <div class="admin-filters">
+        <label>Status
+          <select id="status-filter">
+            <option value="All">All statuses</option>
+            <option value="Pending">Pending</option>
+            <option value="Confirmed">Confirmed</option>
+            <option value="Completed">Completed</option>
+            <option value="Cancelled">Cancelled</option>
+          </select>
+        </label>
+        <label>Date
+          <input type="date" id="date-filter">
+        </label>
+      </div>
+      <p class="admin-status" id="admin-status" aria-live="polite"></p>
+      <div class="admin-booking-list" id="booking-list" aria-live="polite"></div>
+    </section>
+  </main>
+  <script src="admin.js"></script>
+</body>
+</html>

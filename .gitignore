@@ -1,0 +1,8 @@
+.env
+.env.local
+.env.*.local
+.env.*
+node_modules/
+.vercel
+npm-debug.log*
+.neon

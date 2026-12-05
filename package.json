@@ -1,0 +1,15 @@
+{
+  "name": "shelly-braids-booking",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node --check script.js && node --check admin.js && node --check api/bookings.js && node --check dev-server.js",
+    "dev": "node dev-server.js"
+  },
+  "dependencies": {
+    "@neon/config": "^1.14.17",
+    "@neon/env": "^2.1.20",
+    "@neondatabase/serverless": "^1.2.2"
+  }
+}
