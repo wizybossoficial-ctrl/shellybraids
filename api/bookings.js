@@ -1,8 +1,11 @@
 import { timingSafeEqual, randomBytes } from "node:crypto";
 import { neon } from "@neondatabase/serverless";
+import nodemailer from "nodemailer";
 
 const allowedCategories = new Set(["Women", "Men", "Child"]);
 const allowedTimes = new Set(["10:00 AM", "12:30 PM", "3:00 PM", "5:30 PM"]);
+const salonAddress = "Türbe Yolu Caddesi, Esentepe Mahallesi, Bartın, Türkiye";
+const salonWhatsApp = "https://wa.me/905376387269";
 const allowedServices = new Set([
   "Knotless Box Braids",
   "Men's Cornrows & Stitch Braids",
@@ -134,6 +137,136 @@ function makeReference() {
   return `SB-${randomBytes(2).toString("hex").toUpperCase()}`;
 }
 
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  })[character]);
+}
+
+function formatBookingDate(value) {
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value ?? "");
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Europe/Istanbul",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const part = (type) => parts.find((item) => item.type === type).value;
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+function emailRow(label, value) {
+  return `<tr><th align="left" style="padding:8px 12px;color:#75695f">${escapeHtml(label)}</th><td style="padding:8px 12px;color:#1c1c1c">${escapeHtml(value)}</td></tr>`;
+}
+
+async function sendBookingEmails(booking) {
+  const { SALON_EMAIL, SALON_EMAIL_APP_PASSWORD, SALON_NOTIFY_EMAIL } = process.env;
+  if (!SALON_EMAIL || !SALON_EMAIL_APP_PASSWORD) return;
+
+  try {
+    const bookingDate = formatBookingDate(booking.booking_date);
+    const transporter = nodemailer.createTransport({
+      service: "gmail",
+      auth: {
+        user: SALON_EMAIL,
+        pass: SALON_EMAIL_APP_PASSWORD,
+      },
+    });
+    const clientSubject = `SHELLY BRAIDS — Booking Registered (${booking.reference_id})`;
+    const salonSubject = `New Booking: ${booking.client_name} — ${bookingDate} at ${booking.booking_time}`;
+    const clientText = [
+      `Hello ${booking.client_name},`,
+      "Your booking request has been registered and is pending salon confirmation.",
+      `Booking reference: ${booking.reference_id}`,
+      `Category: ${booking.client_category}`,
+      `Style/service: ${booking.service}`,
+      `Date: ${bookingDate}`,
+      `Time: ${booking.booking_time}`,
+      `Salon address: ${salonAddress}`,
+      `For questions or style consultations, message WhatsApp at +90 537 638 72 69: ${salonWhatsApp}`,
+    ].join("\n\n");
+    const clientHtml = `
+      <div style="font-family:Arial,sans-serif;line-height:1.6;color:#1c1c1c">
+        <h2 style="color:#9b7558">Your booking is registered</h2>
+        <p>Hello ${escapeHtml(booking.client_name)},</p>
+        <p>Your booking request has been registered and is pending salon confirmation.</p>
+        <table style="border-collapse:collapse">${[
+          emailRow("Booking reference", booking.reference_id),
+          emailRow("Category", booking.client_category),
+          emailRow("Style/service", booking.service),
+          emailRow("Date", bookingDate),
+          emailRow("Time", booking.booking_time),
+          emailRow("Salon address", salonAddress),
+        ].join("")}</table>
+        <p>For questions or style consultations, message us on
+          <a href="${salonWhatsApp}">WhatsApp at +90 537 638 72 69</a>.
+        </p>
+      </div>`;
+    const phoneDigits = booking.client_phone.replace(/\D/g, "");
+    const clientWhatsApp = `https://wa.me/${phoneDigits}`;
+    const salonText = [
+      `Booking reference: ${booking.reference_id}`,
+      `Client name: ${booking.client_name}`,
+      `Client phone: ${booking.client_phone}`,
+      `Client email: ${booking.client_email}`,
+      `Client category: ${booking.client_category}`,
+      `Service: ${booking.service}`,
+      `Booking date: ${bookingDate}`,
+      `Booking time: ${booking.booking_time}`,
+      `Notes: ${booking.notes || "None provided"}`,
+      `Message client on WhatsApp: ${clientWhatsApp}`,
+    ].join("\n");
+    const salonHtml = `
+      <div style="font-family:Arial,sans-serif;line-height:1.6;color:#1c1c1c">
+        <h2 style="color:#9b7558">New booking request</h2>
+        <table style="border-collapse:collapse">${[
+          emailRow("Booking reference", booking.reference_id),
+          emailRow("Client name", booking.client_name),
+          emailRow("Client phone", booking.client_phone),
+          emailRow("Client email", booking.client_email),
+          emailRow("Client category", booking.client_category),
+          emailRow("Service", booking.service),
+          emailRow("Booking date", bookingDate),
+          emailRow("Booking time", booking.booking_time),
+          emailRow("Notes", booking.notes || "None provided"),
+        ].join("")}</table>
+        <p><a href="${clientWhatsApp}">Message client on WhatsApp</a></p>
+      </div>`;
+
+    const messages = [
+      {
+        to: booking.client_email,
+        subject: clientSubject,
+        text: clientText,
+        html: clientHtml,
+      },
+      {
+        to: SALON_NOTIFY_EMAIL || SALON_EMAIL,
+        subject: salonSubject,
+        text: salonText,
+        html: salonHtml,
+      },
+    ];
+    const results = await Promise.allSettled(
+      messages.map(async (message) => transporter.sendMail({ from: SALON_EMAIL, ...message }))
+    );
+    results.forEach((result, index) => {
+      if (result.status === "rejected") {
+        const recipient = index === 0 ? "client confirmation" : "salon notification";
+        console.error(`${recipient} email failed:`, result.reason?.message || result.reason);
+      }
+    });
+  } catch (error) {
+    console.error("Booking email setup failed:", error?.message || error);
+  }
+}
+
 export default async function handler(req, res) {
   if (req.method === "GET") {
     const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
@@ -206,6 +339,7 @@ export default async function handler(req, res) {
         )
         RETURNING ${sql.unsafe(bookingColumns)}
       `;
+      await sendBookingEmails(rows[0]);
       return respond(res, 201, { booking: rows[0] });
     } catch (error) {
       if (error && error.code === "23505") {

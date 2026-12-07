@@ -34,7 +34,7 @@ The partial unique index prevents two active bookings from taking the same date 
 ## Run locally
 
 1. Install Node.js 20 or newer.
-2. Copy `.env.example` to `.env` and set `DATABASE_URL` to the Neon connection string and `ADMIN_PIN` to a private PIN. Keep these values server-side; never add them to frontend code.
+2. Set `DATABASE_URL` to the Neon connection string and `ADMIN_PIN` to a private PIN in `.env.local` or `.env`. To enable booking emails, also set `SALON_EMAIL` and `SALON_EMAIL_APP_PASSWORD` to a Gmail address and its Google app password. `SALON_NOTIFY_EMAIL` is optional and defaults to `SALON_EMAIL`. Keep these values server-side; never add them to frontend code.
 3. Run `npm install`.
 4. Run `npm run dev`, then open `http://localhost:3000`.
 
@@ -43,7 +43,7 @@ The local Node server loads `.env.local` or `.env` server-side and serves the sa
 ## Deploy to Vercel
 
 1. Push this project to a Git provider and import it into Vercel, or use the Vercel CLI.
-2. Add `DATABASE_URL` and `ADMIN_PIN` under the Vercel project's server-side environment variables for the environments you deploy.
+2. Add `DATABASE_URL`, `ADMIN_PIN`, `SALON_EMAIL`, and `SALON_EMAIL_APP_PASSWORD` under the Vercel project's server-side environment variables for the environments you deploy. Optionally add `SALON_NOTIFY_EMAIL` if booking notifications should go to a different address.
 3. Deploy. Vercel automatically serves `api/bookings.js` as `/api/bookings` and the static HTML/CSS/JS files from the project root.
 4. Set the same environment variables for local development with `vercel env pull .env.local` if desired. Do not commit `.env.local`.
 5. Open `/admin.html` and enter the admin PIN to view and manage bookings.
@@ -56,5 +56,7 @@ Use the pooled Neon connection string for serverless application requests. The c
 - `POST /api/bookings` validates and registers an appointment as `Pending`.
 - `GET /api/bookings` requires the `x-admin-pin` header and returns booking records for the owner dashboard.
 - `PATCH /api/bookings` requires `x-admin-pin` and accepts `{ "reference_id": "SB-XXXX", "status": "Confirmed" | "Completed" | "Cancelled" }`.
+
+When both `SALON_EMAIL` and `SALON_EMAIL_APP_PASSWORD` are configured, a successful booking sends a client confirmation and a salon notification using Gmail SMTP. Email errors are logged server-side and do not undo or fail the saved booking.
 
 The website's WhatsApp links are labeled for questions, style/pricing discussions, and follow-up only; booking form submissions are not sent through WhatsApp.
