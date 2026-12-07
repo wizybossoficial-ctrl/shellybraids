@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "build": "node --check script.js && node --check admin.js && node --check api/bookings.js && node --check dev-server.js",
-    "dev": "node dev-server.js"
+    "dev": "node dev-server.js",
+    "test": "node --test"
   },
   "dependencies": {
     "@neon/config": "^1.14.17",

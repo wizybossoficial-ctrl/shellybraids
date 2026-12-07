@@ -165,19 +165,26 @@ function emailRow(label, value) {
   return `<tr><th align="left" style="padding:8px 12px;color:#75695f">${escapeHtml(label)}</th><td style="padding:8px 12px;color:#1c1c1c">${escapeHtml(value)}</td></tr>`;
 }
 
+function createSalonTransporter(createTransport = nodemailer.createTransport) {
+  const { SALON_EMAIL, SALON_EMAIL_APP_PASSWORD } = process.env;
+  if (!SALON_EMAIL || !SALON_EMAIL_APP_PASSWORD) return null;
+  return createTransport({
+    service: "gmail",
+    auth: {
+      user: SALON_EMAIL,
+      pass: SALON_EMAIL_APP_PASSWORD,
+    },
+  });
+}
+
 async function sendBookingEmails(booking) {
   const { SALON_EMAIL, SALON_EMAIL_APP_PASSWORD, SALON_NOTIFY_EMAIL } = process.env;
   if (!SALON_EMAIL || !SALON_EMAIL_APP_PASSWORD) return;
 
   try {
     const bookingDate = formatBookingDate(booking.booking_date);
-    const transporter = nodemailer.createTransport({
-      service: "gmail",
-      auth: {
-        user: SALON_EMAIL,
-        pass: SALON_EMAIL_APP_PASSWORD,
-      },
-    });
+    const transporter = createSalonTransporter();
+    if (!transporter) return;
     const clientSubject = `SHELLY BRAIDS — Booking Registered (${booking.reference_id})`;
     const salonSubject = `New Booking: ${booking.client_name} — ${bookingDate} at ${booking.booking_time}`;
     const clientText = [
@@ -267,7 +274,55 @@ async function sendBookingEmails(booking) {
   }
 }
 
-export default async function handler(req, res) {
+export async function sendAppointmentConfirmedEmail(booking, createTransport = nodemailer.createTransport) {
+  const { SALON_EMAIL } = process.env;
+  const transporter = createSalonTransporter(createTransport);
+  if (!transporter) return;
+
+  const bookingDate = formatBookingDate(booking.booking_date);
+  const subject = `SHELLY BRAIDS — Appointment Confirmed! (${booking.reference_id})`;
+  const text = [
+    `Hello ${booking.client_name},`,
+    "Your appointment has been Confirmed by SHELLY BRAIDS.",
+    `Booking reference: ${booking.reference_id}`,
+    `Category: ${booking.client_category}`,
+    `Style/service: ${booking.service}`,
+    `Date: ${bookingDate}`,
+    `Time: ${booking.booking_time}`,
+    `Salon address: ${salonAddress}`,
+    `Questions or need to reschedule? Message us on WhatsApp at +90 537 638 72 69: ${salonWhatsApp}`,
+  ].join("\n\n");
+  const html = `
+    <div style="font-family:Arial,sans-serif;line-height:1.6;color:#1c1c1c">
+      <h2 style="color:#9b7558">Your appointment is confirmed</h2>
+      <p>Hello ${escapeHtml(booking.client_name)},</p>
+      <p>Your appointment has been <strong>Confirmed</strong> by SHELLY BRAIDS.</p>
+      <table style="border-collapse:collapse">${[
+        emailRow("Booking reference", booking.reference_id),
+        emailRow("Category", booking.client_category),
+        emailRow("Style/service", booking.service),
+        emailRow("Date", bookingDate),
+        emailRow("Time", booking.booking_time),
+        emailRow("Salon address", salonAddress),
+      ].join("")}</table>
+      <p>Questions or need to reschedule? Message us on
+        <a href="${salonWhatsApp}">WhatsApp at +90 537 638 72 69</a>.
+      </p>
+    </div>`;
+
+  await transporter.sendMail({
+    from: SALON_EMAIL,
+    to: booking.client_email,
+    subject,
+    text,
+    html,
+  });
+}
+
+export default async function handler(req, res, dependencies = {}) {
+  const sqlFactory = dependencies.getSql || getSql;
+  const sendConfirmedEmail = dependencies.sendConfirmedEmail || sendAppointmentConfirmedEmail;
+
   if (req.method === "GET") {
     const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
     const date = url.searchParams.get("date");
@@ -281,7 +336,7 @@ export default async function handler(req, res) {
     }
 
     try {
-      const sql = getSql();
+      const sql = sqlFactory();
       if (date !== null) {
         const rows = await sql`
           SELECT booking_time
@@ -310,7 +365,7 @@ export default async function handler(req, res) {
     if (error) return respond(res, 400, { error });
 
     try {
-      const sql = getSql();
+      const sql = sqlFactory();
       const referenceId = makeReference();
       const rows = await sql`
         INSERT INTO bookings (
@@ -368,15 +423,34 @@ export default async function handler(req, res) {
     }
 
     try {
-      const sql = getSql();
+      const sql = sqlFactory();
       const rows = await sql`
         UPDATE bookings
         SET status = ${status}
         WHERE reference_id = ${referenceId}
+          AND status IS DISTINCT FROM ${status}
         RETURNING ${sql.unsafe(bookingColumns)}
       `;
-      if (rows.length === 0) return respond(res, 404, { error: "Booking not found." });
-      return respond(res, 200, { booking: rows[0] });
+      let booking = rows[0];
+      const transitionedToConfirmed = status === "Confirmed" && Boolean(booking);
+      if (!booking) {
+        const existingRows = await sql`
+          SELECT ${sql.unsafe(bookingColumns)}
+          FROM bookings
+          WHERE reference_id = ${referenceId}
+        `;
+        booking = existingRows[0];
+      }
+      if (!booking) return respond(res, 404, { error: "Booking not found." });
+
+      if (transitionedToConfirmed) {
+        try {
+          await sendConfirmedEmail(booking);
+        } catch (error) {
+          console.error("Appointment confirmation email failed:", error?.message || error);
+        }
+      }
+      return respond(res, 200, { booking });
     } catch (error) {
       console.error("PATCH /api/bookings failed:", error);
       return respond(res, 500, { error: "Unable to update this booking." });
